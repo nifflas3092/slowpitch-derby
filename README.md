@@ -15,4 +15,5 @@ You get 10 outs. Golden balls are worth +500 and give an out back when you homer
 - The game renders at 240 px wide and scales up for the 16-bit pixel look. Font: Press Start 2P (SIL Open Font License, see `fonts/OFL-LICENSE.txt`).
 - `godot --headless -s tools/sim.gd` prints hit outcome rates for tuning.
 - Web build: `godot --headless --export-release Web build/web/index.html`.
-- Add `?auto` to the game URL to let it swing by itself for testing.
+- Add `?auto` to the game URL to let it swing by itself, or `?paper` to jump to the results page (testing).
+- `tools/make_slugger_skins.py` makes the jersey colour variants for each slugger.

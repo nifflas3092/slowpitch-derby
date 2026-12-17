@@ -12,8 +12,6 @@ const OUTS_PER_GAME := 10
 const CONTACT_Z := 0.35             # where the bat meets the ball (just in front of the plate)
 const SWING_TO_CONTACT := 0.11      # seconds from tap to bat reaching the zone
 const SWING_TIME := 0.32
-const HIT_WINDOW := 0.20            # +/- seconds around perfect that still make contact
-const PERFECT_WINDOW := 0.035
 const FENCE_CENTER := 91.0          # metres (300 ft)
 const FENCE_LINES := 82.0           # metres (270 ft)
 const FENCE_HEIGHT := 2.6
@@ -21,7 +19,17 @@ const FIELDER_SPEED := 5.6
 const FIELDER_REACTION := 0.6
 const FLIGHT_PLAYBACK := 1.7        # play ball flights faster than real time
 const BASE_PATH := 19.8             # 65 ft bases
-const GOLDEN_CHANCE := 0.13
+# Pick-a-slugger: original made-up hitters with different strengths
+const SLUGGERS := [
+	{"name": "THE CAPTAIN", "skin": "", "tag": "ALL-ROUNDER", "power": 0.0, "window": 0.20, "perfect": 0.035, "gold": 0.13, "bars": [3, 3, 3]},
+	{"name": "BIG MO", "skin": "purple", "tag": "MOONSHOT POWER", "power": 4.5, "window": 0.16, "perfect": 0.03, "gold": 0.13, "bars": [5, 2, 3]},
+	{"name": "STEADY EDDIE", "skin": "green", "tag": "NEVER MISSES", "power": -3.0, "window": 0.26, "perfect": 0.05, "gold": 0.13, "bars": [2, 5, 3]},
+	{"name": "GOLDIE", "skin": "gold", "tag": "LUCKY CHARM", "power": 0.0, "window": 0.19, "perfect": 0.035, "gold": 0.33, "bars": [3, 3, 5]},
+]
+var slugger_idx := 0
+var HIT_WINDOW := 0.20
+var PERFECT_WINDOW := 0.035
+var GOLDEN_CHANCE := 0.13
 
 # ---------------------------------------------------------------- camera
 var cam_pos := Vector3(0, 3.0, -6.0)
@@ -131,11 +139,18 @@ func _ready() -> void:
 	for k in SPRITES:
 		if ResourceLoader.exists(SPRITES[k][0]):
 			tex[k] = load(SPRITES[k][0])
+		for sk in ["purple", "green", "gold"]:
+			var alt: String = SPRITES[k][0].replace(".png", "_%s.png" % sk)
+			if ResourceLoader.exists(alt):
+				tex[k + "_" + sk] = load(alt)
 	_setup_fielders()
 	_load_best()
 	if OS.has_feature("web"):
 		var q = JavaScriptBridge.eval("window.location.search")
 		autoplay = q is String and q.contains("auto")
+		if q is String and q.contains("paper"):   # testing: jump to the results page
+			homers = 5; score = 2345; longest_ft = 342; slugger_idx = 1
+			state = State.GAME_OVER
 
 func _setup_fielders() -> void:
 	# slowpitch uses 10 fielders, including four outfielders
@@ -193,12 +208,25 @@ func _unhandled_input(event: InputEvent) -> void:
 	var pressed := false
 	if event is InputEventScreenTouch and event.pressed:
 		pressed = true
+		tap_x = event.position.x / get_viewport_rect().size.x
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_SPACE, KEY_ENTER]:
 		pressed = true
+		tap_x = 0.5
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_LEFT, KEY_RIGHT] and state == State.TITLE:
+		_cycle_slugger(-1 if event.keycode == KEY_LEFT else 1)
 	if pressed:
 		_on_tap()
 
+var tap_x := 0.5
+
+func _cycle_slugger(d: int) -> void:
+	slugger_idx = (slugger_idx + d + SLUGGERS.size()) % SLUGGERS.size()
+	play("blip", -2.0, 1.2)
+
 func _on_tap() -> void:
+	if state == State.TITLE and (tap_x < 0.25 or tap_x > 0.75):
+		_cycle_slugger(-1 if tap_x < 0.25 else 1)
+		return
 	match state:
 		State.TITLE, State.GAME_OVER:
 			if state == State.GAME_OVER and state_time < 1.0:
@@ -211,7 +239,14 @@ func _on_tap() -> void:
 			if not swung:
 				_swing()
 
+func _apply_slugger() -> void:
+	var sl: Dictionary = SLUGGERS[slugger_idx]
+	HIT_WINDOW = sl.window
+	PERFECT_WINDOW = sl.perfect
+	GOLDEN_CHANCE = sl.gold
+
 func _new_game() -> void:
+	_apply_slugger()
 	score = 0
 	outs = 0
 	streak = 0
@@ -315,7 +350,7 @@ func _hit_params(err: float, strike: bool) -> Array:
 	if not strike:
 		q *= 0.75
 	var perfect := absf(err) <= PERFECT_WINDOW and strike
-	var speed := 21.0 + 30.0 * pow(q, 0.55) + randf_range(-1.5, 1.5)
+	var speed := 21.0 + 30.0 * pow(q, 0.55) + randf_range(-1.5, 1.5) + float(SLUGGERS[slugger_idx].power) * q
 	var launch: float
 	if perfect:
 		speed += 4.0
@@ -733,8 +768,8 @@ func _R(r: Rect2, col: Color) -> void:
 	else:
 		draw_rect(r, col)
 
-const SKY_BANDS := [Color(0.09, 0.07, 0.24), Color(0.15, 0.09, 0.32), Color(0.25, 0.11, 0.38), Color(0.40, 0.14, 0.42),
-	Color(0.58, 0.18, 0.42), Color(0.78, 0.27, 0.38), Color(0.93, 0.42, 0.33), Color(0.99, 0.62, 0.35), Color(1.0, 0.8, 0.45)]
+const SKY_BANDS := [Color(0.13, 0.33, 0.85), Color(0.18, 0.42, 0.9), Color(0.24, 0.52, 0.94), Color(0.31, 0.61, 0.97),
+	Color(0.4, 0.7, 0.99), Color(0.5, 0.78, 1.0), Color(0.62, 0.85, 1.0), Color(0.74, 0.91, 1.0), Color(0.86, 0.95, 1.0)]
 
 func _draw_sky() -> void:
 	var fence_y := project(Vector3(0, 0, FENCE_CENTER)).y
@@ -756,17 +791,22 @@ func _draw_sky() -> void:
 				x += PX * 4.0
 	if fence_y < -100:
 		return
-	# twinkling stars
-	for i in 30:
-		var sx := floorf(fmod(i * 137.5 + cam_yaw * -200.0, screen.x + 60) / PX) * PX
-		var sy := floorf(fmod(i * 53.3, maxf(span * 0.45, 1.0)) / PX) * PX + top
-		var tw := sin(Time.get_ticks_msec() / 500.0 + i * 1.7)
-		if tw > -0.3:
-			draw_rect(Rect2(sx, sy, PX, PX), Color(1, 1, 0.9, 0.9 if tw > 0.6 else 0.5))
+	# chunky drifting clouds
+	var drift := Time.get_ticks_msec() / 1000.0 * 6.0
+	for i in 6:
+		var cxp := fmod(i * 173.0 + drift * (1.0 + i * 0.15) - cam_yaw * 260.0, screen.x + 360.0) - 180.0
+		var cyp := top + span * (0.18 + 0.11 * (i % 3))
+		var cw := 120.0 + (i * 47) % 90
+		var puffs := [[0.0, 0.0, 0.5], [0.3, -0.18, 0.42], [-0.32, 0.05, 0.36], [0.6, 0.06, 0.3]]
+		for pf in puffs:
+			var c := _snap(Vector2(cxp + pf[0] * cw, cyp + pf[1] * cw))
+			var rr: float = pf[2] * cw * 0.5
+			draw_circle(c + Vector2(0, PX * 2), rr, Color(0.72, 0.82, 0.95))
+			draw_circle(c, rr, Color(1, 1, 1))
 	# city skyline with lit windows and a tall clock tower, panning a little with the camera
 	var pan := -cam_yaw * screen.x * 0.35
-	var sky_col := Color(0.13, 0.09, 0.22)
-	var win_col := Color(1.0, 0.85, 0.45)
+	var sky_col := Color(0.55, 0.66, 0.82)
+	var win_col := Color(0.75, 0.84, 0.95)
 	var x := -120.0 + fmod(pan, 1.0)
 	var i := 0
 	while x < screen.x + 120:
@@ -798,8 +838,7 @@ func _draw_sky() -> void:
 		draw_line(lb, lp, Color(0.18, 0.16, 0.26), 6)
 		draw_rect(Rect2(_snap(lp - Vector2(24, 12)), Vector2(48, 15)), Color(1, 0.97, 0.8))
 		draw_rect(Rect2(_snap(lp - Vector2(24, 12)), Vector2(48, 3)), Color(0.18, 0.16, 0.26))
-		draw_circle(lp, 42, Color(1, 0.95, 0.7, 0.10))
-
+		
 const CROWD := [Color(0.9, 0.2, 0.25), Color(0.95, 0.95, 0.95), Color(0.2, 0.45, 0.9), Color(1.0, 0.8, 0.2), Color(0.95, 0.6, 0.45), Color(0.4, 0.75, 0.4)]
 
 func _draw_stands() -> void:
@@ -881,8 +920,9 @@ func _draw_field() -> void:
 	var wall := PackedVector2Array(top)
 	for k in range(bot.size() - 1, -1, -1):
 		wall.append(bot[k])
-	draw_colored_polygon(wall, Color(0.1, 0.26, 0.45))
-	draw_polyline(top, Color(1.0, 0.8, 0.2), 3.0)
+	draw_colored_polygon(wall, Color(0.1, 0.42, 0.24))
+	_draw_ad_panels()
+	draw_polyline(top, Color(1.0, 0.85, 0.2), 3.0)
 	# distance marker in centre
 	var mk := project(Vector3(0, FENCE_HEIGHT * 0.5, FENCE_CENTER))
 	# home plate area and mat
@@ -914,6 +954,40 @@ func _draw_field() -> void:
 		var bx := PackedVector2Array([project(Vector3(side * 0.4, 0, 0.9)), project(Vector3(side * 1.3, 0, 0.9)),
 			project(Vector3(side * 1.3, 0, -0.9)), project(Vector3(side * 0.4, 0, -0.9)), project(Vector3(side * 0.4, 0, 0.9))])
 		draw_polyline(bx, Color(1, 1, 1, 0.8), 3.0)
+
+const AD_COLORS := [Color(0.95, 0.2, 0.2), Color(1.0, 0.82, 0.15), Color(0.15, 0.4, 0.95), Color(1, 1, 1), Color(0.95, 0.45, 0.1)]
+
+## Sponsor boards along the outfield wall. Blank placeholders for now: real ads can replace them later.
+func _draw_ad_panels() -> void:
+	for k in 9:
+		var a0 := lerpf(-42.0, 42.0, k / 9.0) + 1.0
+		var a1 := a0 + 7.5
+		var pts := PackedVector2Array()
+		for a in [a0, a1]:
+			var r := _fence_at(a) - 0.05
+			pts.append(project(Vector3(sin(deg_to_rad(a)) * r, FENCE_HEIGHT * 0.2, cos(deg_to_rad(a)) * r)))
+		for a in [a1, a0]:
+			var r := _fence_at(a) - 0.05
+			pts.append(project(Vector3(sin(deg_to_rad(a)) * r, FENCE_HEIGHT * 0.85, cos(deg_to_rad(a)) * r)))
+		var col: Color = AD_COLORS[k % AD_COLORS.size()]
+		draw_colored_polygon(pts, col)
+		# a simple stripe "logo" so each board reads as a sign
+		var mid := (pts[0] + pts[2]) * 0.5
+		var w := absf(pts[1].x - pts[0].x)
+		draw_rect(Rect2(_snap(mid - Vector2(w * 0.3, PX * 0.5)), Vector2(w * 0.6, PX)), Color(1, 1, 1) if col != Color(1, 1, 1) else Color(0.1, 0.2, 0.5))
+	# centre field scoreboard tower above the stands
+	var base := project(Vector3(0, 9.0, FENCE_CENTER + 16.0))
+	var sc := scale_at(Vector3(0, 9.0, FENCE_CENTER + 16.0))
+	var bw := maxf(sc * 22.0, 60.0)
+	var bh := maxf(sc * 8.0, 24.0)
+	var r := Rect2(_snap(base - Vector2(bw * 0.5, bh)), Vector2(floorf(bw / PX) * PX, floorf(bh / PX) * PX))
+	draw_rect(r.grow(PX), INK)
+	draw_rect(r, Color(0.1, 0.12, 0.2))
+	draw_rect(Rect2(r.position + Vector2(PX, PX), Vector2(r.size.x - PX * 2, PX)), Color(1.0, 0.85, 0.2))
+	draw_line(Vector2(r.position.x + r.size.x * 0.2, r.end.y), project(Vector3(-4, 0, FENCE_CENTER + 16.0)), INK, PX * 2)
+	draw_line(Vector2(r.position.x + r.size.x * 0.8, r.end.y), project(Vector3(4, 0, FENCE_CENTER + 16.0)), INK, PX * 2)
+	if r.size.x > 120:
+		_text(Vector2(r.position.x + r.size.x * 0.5, r.position.y + r.size.y * 0.5 + 12), "HR %d" % homers, 8, Color(1.0, 0.6, 0.2))
 
 func _draw_ground_square(c: Vector3, s: float, col: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([project(c + Vector3(-s, 0, 0)), project(c + Vector3(0, 0, s)),
@@ -988,8 +1062,8 @@ func _bat_angle() -> float:
 	var k2 := clampf((t - SWING_TO_CONTACT) / (SWING_TIME - SWING_TO_CONTACT), 0.0, 1.0)
 	return lerpf(0.0, 175.0, 1.0 - pow(1.0 - k2, 2.0))
 
-func _draw_sprite(key: String, feet: Vector3, flip := false) -> void:
-	var t: Texture2D = tex[key]
+func _draw_sprite(key: String, feet: Vector3, flip := false, skin := "") -> void:
+	var t: Texture2D = tex.get(key + "_" + skin, tex[key]) if skin != "" else tex[key]
 	var info: Array = SPRITES[key]
 	var h: float = info[1] * scale_at(feet)
 	var w := h * t.get_width() / float(t.get_height())
@@ -1015,7 +1089,7 @@ func _draw_batter() -> void:
 		var key := "stance"
 		if swing_t >= 0.0:
 			key = "contact" if swing_t < SWING_TO_CONTACT + 0.09 else "follow"
-		_draw_sprite(key, feet)
+		_draw_sprite(key, feet, false, SLUGGERS[slugger_idx].skin)
 		return
 	for pass_i in 2:
 		outline_pass = pass_i == 0
@@ -1083,6 +1157,14 @@ func _draw_effects() -> void:
 	if flash > 0.0:
 		draw_rect(Rect2(Vector2(-10, -10), screen + Vector2(20, 20)), Color(1, 1, 0.9, flash * 0.35))
 
+## A chunky bevelled scoreboard panel
+func _panel(r: Rect2, fill := Color(0.08, 0.12, 0.3, 0.92)) -> void:
+	r = Rect2(_snap(r.position), (r.size / PX).floor() * PX)
+	draw_rect(r.grow(PX), INK)
+	draw_rect(r, Color(0.95, 0.85, 0.35))
+	draw_rect(r.grow(-PX), Color(0.55, 0.42, 0.12))
+	draw_rect(r.grow(-PX * 2), fill)
+
 ## Draws pixel text. size is in real screen pixels: 8, 16, 24 or 32.
 func _text(pos: Vector2, s: String, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_CENTER, width := -1.0) -> void:
 	var w := width if width > 0 else screen.x
@@ -1093,10 +1175,26 @@ func _text(pos: Vector2, s: String, size: int, col: Color, align := HORIZONTAL_A
 	draw_string_outline(font, _snap(Vector2(x, pos.y)), s, align, w, fs, int(PX * 2), shadow)
 	draw_string(font, _snap(Vector2(x, pos.y)), s, align, w, fs, col)
 
+func _text_plain(pos: Vector2, s: String, size: int, col: Color) -> void:
+	draw_string(font, _snap(Vector2(pos.x - screen.x * 0.5, pos.y)), s, HORIZONTAL_ALIGNMENT_CENTER, screen.x, int(size * PX), col)
+
+func _headline() -> Array:
+	if homers >= 8:
+		return ["HISTORY", "IN THE MAKING"]
+	if homers >= 5:
+		return ["MOONSHOTS", "OVER THE CITY"]
+	if homers >= 3:
+		return ["SLUGGER", "GOES DEEP"]
+	if homers >= 1:
+		return ["A FEW", "GOOD SWINGS"]
+	return ["BATS GO", "QUIET"]
+
 func _draw_hud() -> void:
 	var top := 66.0
 	var cx := screen.x * 0.5
-	if state != State.TITLE:
+	if state != State.TITLE and state != State.GAME_OVER:
+		_panel(Rect2(9, 9, 264, 144))
+		_panel(Rect2(screen.x - 309, 9, 300, 144))
 		_text(Vector2(24, top), "SCORE", 8, Color(0.75, 0.82, 1.0), HORIZONTAL_ALIGNMENT_LEFT, 400)
 		_text(Vector2(24, top + 60), str(score), 16, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_LEFT, 400)
 		_text(Vector2(screen.x - 424, top), "BEST %d" % best, 8, Color(0.75, 0.82, 1.0), HORIZONTAL_ALIGNMENT_RIGHT, 400)
@@ -1136,29 +1234,59 @@ func _draw_hud() -> void:
 		_text(pos, p.text, sz, c)
 	match state:
 		State.TITLE:
-			draw_rect(Rect2(Vector2(-10, -10), screen + Vector2(20, 20)), Color(0.03, 0.03, 0.1, 0.6))
-			var ty := screen.y * 0.24
-			_text(Vector2(cx, ty), "SLOWPITCH", 24, Color(1.0, 0.82, 0.22))
+			draw_rect(Rect2(Vector2(-10, -10), screen + Vector2(20, 20)), Color(0.03, 0.05, 0.15, 0.35))
+			var ty := screen.y * 0.13
+			_panel(Rect2(cx - 330, ty - 90, 660, 330), Color(0.75, 0.1, 0.12, 0.95))
+			_text(Vector2(cx, ty), "SLOWPITCH", 24, Color(1.0, 0.88, 0.25))
 			_text(Vector2(cx, ty + 117), "DERBY", 32, Color(1, 1, 1))
-			_text(Vector2(cx, ty + 175), "KHABANA GAMES", 8, Color(0.7, 0.78, 1.0))
-			var rules := ["TAP TO SWING.", "HIT IT AS THE BALL DROPS.", "HOMERS SCORE THEIR FEET.", "HOMER IN A ROW = MULTIPLIER", "10 OUTS. MAKE THEM COUNT."]
-			for k in rules.size():
-				_text(Vector2(cx, screen.y * 0.5 + k * 48), rules[k], 8, Color(1, 1, 1, 0.92))
-			if int(Time.get_ticks_msec() / 400) % 2 == 0:
-				_text(Vector2(cx, screen.y * 0.8), "TAP TO PLAY", 16, Color(1, 0.85, 0.25))
+			_text(Vector2(cx, ty + 189), "KHABANA GAMES", 8, Color(1.0, 0.85, 0.75))
+			# slugger select card
+			var sl: Dictionary = SLUGGERS[slugger_idx]
+			var cy := screen.y * 0.37
+			_panel(Rect2(cx - 300, cy - 66, 600, 300))
+			_text(Vector2(cx, cy - 18), "PICK YOUR SLUGGER", 8, Color(0.75, 0.85, 1.0))
+			_text(Vector2(cx, cy + 48), sl.name, 16, Color(1, 1, 1))
+			_text(Vector2(cx, cy + 90), sl.tag, 8, Color(1.0, 0.85, 0.3))
+			var labels := ["POWER", "CONTACT", "LUCK"]
+			for k in 3:
+				var ly := cy + 132 + k * 36
+				_text(Vector2(cx - 252, ly), labels[k], 8, Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_LEFT, 300)
+				for j in 5:
+					draw_rect(Rect2(cx + 12 + j * 42, ly - 21, 36, 21), INK)
+					draw_rect(Rect2(cx + 15 + j * 42, ly - 18, 30, 15), Color(1.0, 0.82, 0.2) if j < int(sl.bars[k]) else Color(0.3, 0.32, 0.45))
+			var bl := int(Time.get_ticks_msec() / 300) % 2 == 0
+			_text(Vector2(36, cy + 66), "<", 16, Color(1, 1, 1, 1.0 if bl else 0.6), HORIZONTAL_ALIGNMENT_LEFT, 100)
+			_text(Vector2(screen.x - 136, cy + 66), ">", 16, Color(1, 1, 1, 1.0 if bl else 0.6), HORIZONTAL_ALIGNMENT_RIGHT, 100)
+			_text(Vector2(cx, screen.y - 210), "TAP TO SWING. HOMERS SCORE", 8, Color(1, 1, 1, 0.95))
+			_text(Vector2(cx, screen.y - 174), "THEIR FEET. 10 OUTS.", 8, Color(1, 1, 1, 0.95))
+			if bl:
+				_text(Vector2(cx, screen.y - 96), "TAP TO PLAY", 16, Color(1, 0.88, 0.25))
 			if best > 0:
-				_text(Vector2(cx, screen.y * 0.8 + 66), "BEST %d" % best, 8, Color(1, 1, 1, 0.85))
+				_text(Vector2(cx, screen.y - 36), "BEST %d" % best, 8, Color(1, 1, 1, 0.85))
 		State.GAME_OVER:
-			draw_rect(Rect2(Vector2(-10, -10), screen + Vector2(20, 20)), Color(0.03, 0.03, 0.1, 0.7))
-			_text(Vector2(cx, screen.y * 0.28), "GAME OVER", 24, Color(1, 1, 1))
-			_text(Vector2(cx, screen.y * 0.4), str(score), 32, Color(1.0, 0.85, 0.25))
-			var lines := ["HOME RUNS: %d" % homers, "LONGEST: %d FT" % longest_ft]
-			if score >= best and score > 0:
-				lines.push_front("NEW BEST!")
-			for k in lines.size():
-				_text(Vector2(cx, screen.y * 0.5 + k * 54), lines[k], 8, Color(1, 1, 1, 0.92))
+			draw_rect(Rect2(Vector2(-10, -10), screen + Vector2(20, 20)), Color(0.03, 0.03, 0.1, 0.6))
+			# the next morning's sports page
+			var paper := Color(0.96, 0.93, 0.84)
+			var inkc := Color(0.12, 0.1, 0.1)
+			var pr := Rect2(cx - 336, screen.y * 0.14, 672, 840)
+			draw_rect(Rect2(_snap(pr.position + Vector2(PX * 3, PX * 3)), pr.size), Color(0, 0, 0, 0.4))
+			draw_rect(Rect2(_snap(pr.position), (pr.size / PX).floor() * PX), paper)
+			var py := pr.position.y
+			_text_plain(Vector2(cx, py + 60), "THE CAPITAL DAILY", 8, inkc)
+			draw_rect(Rect2(_snap(Vector2(pr.position.x + 24, py + 84)), Vector2(pr.size.x - 48, PX)), inkc)
+			draw_rect(Rect2(_snap(Vector2(pr.position.x + 24, py + 93)), Vector2(pr.size.x - 48, PX)), inkc)
+			var head := _headline()
+			_text_plain(Vector2(cx, py + 210), head[0], 16, inkc)
+			_text_plain(Vector2(cx, py + 276), head[1], 16, inkc)
+			var subline := "%s HITS %d HR" % [SLUGGERS[slugger_idx].name, homers]
+			_text_plain(Vector2(cx, py + 360), subline, 8, Color(0.55, 0.1, 0.1))
+			_text_plain(Vector2(cx, py + 408), "LONGEST BLAST: %d FT" % longest_ft, 8, inkc)
+			_text_plain(Vector2(cx, py + 560), str(score), 32, inkc)
+			_text_plain(Vector2(cx, py + 624), "POINTS" + ("  NEW BEST!" if score >= best and score > 0 else ""), 8, Color(0.55, 0.1, 0.1))
+			for k in 4:
+				draw_rect(Rect2(_snap(Vector2(pr.position.x + 36, py + 690 + k * 30)), Vector2(pr.size.x - 72, PX)), Color(0.7, 0.67, 0.6))
 			if state_time > 1.0 and int(Time.get_ticks_msec() / 400) % 2 == 0:
-				_text(Vector2(cx, screen.y * 0.78), "PLAY AGAIN", 16, Color(1, 0.85, 0.25))
+				_text(Vector2(cx, screen.y * 0.83), "PLAY AGAIN", 16, Color(1, 0.88, 0.25))
 		State.WINDUP, State.PITCH:
 			if pitch_count <= 2 and not swung:
 				_text(Vector2(cx, screen.y - 54), "TAP TO SWING", 16, Color(1, 1, 1, 0.8))
