@@ -1,0 +1,6 @@
+{
+  "batter_stance.png": {"asset_id": "186a8aed-2d74-4f82-8f54-3d4327f9cc5c", "label": "batter stance, back view"},
+  "batter_contact.png": {"asset_id": "75ecbadf-6476-4b79-b073-4866a380a381", "label": "batter contact swing (downscaled 2x)"},
+  "batter_follow.png": {"asset_id": "7c27edc2-ce5a-45d5-893c-b34478b41ef5", "label": "batter follow-through"},
+  "fielder.png": {"asset_id": "e9a6ef6c-4078-4da3-92cd-67865d7a26e0", "label": "fielder ready crouch"}
+}

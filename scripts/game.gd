@@ -96,6 +96,14 @@ var auto_err := 0.0
 var sfx := {}
 var players: Array = []
 var music: AudioStreamPlayer
+# SpriteCook pixel sprites: [file, height in metres the whole image covers, feet anchor x as a fraction of width]
+const SPRITES := {
+	"stance": ["res://sprites/batter_stance.png", 2.4, 0.49],
+	"contact": ["res://sprites/batter_contact.png", 1.95, 0.35],
+	"follow": ["res://sprites/batter_follow.png", 2.05, 0.6],
+	"fielder": ["res://sprites/fielder.png", 1.5, 0.5],
+}
+var tex := {}
 
 func _ready() -> void:
 	var ff := load("res://fonts/PressStart2P.woff") as FontFile
@@ -120,6 +128,9 @@ func _ready() -> void:
 		music.stream = m
 	music.volume_db = -9.0
 	add_child(music)
+	for k in SPRITES:
+		if ResourceLoader.exists(SPRITES[k][0]):
+			tex[k] = load(SPRITES[k][0])
 	_setup_fielders()
 	_load_best()
 	if OS.has_feature("web"):
@@ -926,6 +937,16 @@ func _draw_person(feet: Vector3, jersey: Color, height := 1.8, glove := false, a
 func _draw_fielders() -> void:
 	var order := range(fielders.size())
 	order.sort_custom(func(a, b): return (fielders[a] as Vector3).z > (fielders[b] as Vector3).z)
+	if tex.has("fielder"):
+		for i in order:
+			var f := fielders[i] as Vector3
+			var sp := project(f)
+			var sc := scale_at(f)
+			draw_rect(Rect2(_snap(sp - Vector2(sc * 0.35, PX * 0.5)), Vector2(sc * 0.7, PX)), Color(0, 0, 0, 0.3))
+			var moving := (f as Vector3).distance_to(fielder_home[i]) > 0.5
+			var hop := Vector3(0, absf(sin(Time.get_ticks_msec() / 90.0)) * 0.15, 0) if moving else Vector3.ZERO
+			_draw_sprite("fielder", f + hop, f.x < 0.0)
+		return
 	for pass_i in 2:
 		outline_pass = pass_i == 0
 		for i in order:
@@ -967,7 +988,35 @@ func _bat_angle() -> float:
 	var k2 := clampf((t - SWING_TO_CONTACT) / (SWING_TIME - SWING_TO_CONTACT), 0.0, 1.0)
 	return lerpf(0.0, 175.0, 1.0 - pow(1.0 - k2, 2.0))
 
+func _draw_sprite(key: String, feet: Vector3, flip := false) -> void:
+	var t: Texture2D = tex[key]
+	var info: Array = SPRITES[key]
+	var h: float = info[1] * scale_at(feet)
+	var w := h * t.get_width() / float(t.get_height())
+	var f := project(feet)
+	var ax: float = info[2]
+	if flip:
+		ax = 1.0 - ax
+	var r := Rect2(_snap(Vector2(f.x - w * ax, f.y - h)), Vector2(w, h))
+	if flip:
+		draw_set_transform(Vector2(r.position.x * 2 + r.size.x, 0), 0, Vector2(-1, 1))
+	draw_texture_rect(t, r, false)
+	if flip:
+		draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+
 func _draw_batter() -> void:
+	if zoom > 1.2:
+		return   # the follow camera has panned off the plate
+	if tex.has("stance") and tex.has("contact") and tex.has("follow"):
+		var feet := Vector3(-0.95, 0, 0.0)
+		var sp := project(feet)
+		var sc := scale_at(feet)
+		draw_rect(Rect2(_snap(sp - Vector2(sc * 0.45, PX)), Vector2(sc * 0.9, PX * 3)), Color(0, 0, 0, 0.3))
+		var key := "stance"
+		if swing_t >= 0.0:
+			key = "contact" if swing_t < SWING_TO_CONTACT + 0.09 else "follow"
+		_draw_sprite(key, feet)
+		return
 	for pass_i in 2:
 		outline_pass = pass_i == 0
 		_draw_batter_body()
