@@ -95,16 +95,31 @@ var autoplay := false   # add ?auto to the URL to let the game swing by itself (
 var auto_err := 0.0
 var sfx := {}
 var players: Array = []
+var music: AudioStreamPlayer
 
 func _ready() -> void:
-	font = ThemeDB.fallback_font
+	var ff := load("res://fonts/PressStart2P.woff") as FontFile
+	if ff:
+		ff.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+		ff.hinting = TextServer.HINTING_NONE
+		ff.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+		font = ff
+	else:
+		font = ThemeDB.fallback_font
 	randomize()
-	for n in ["crack", "thud", "whoosh", "pop", "cheer", "blip", "out"]:
+	for n in ["crack", "thud", "whoosh", "pop", "cheer", "blip", "out", "fanfare"]:
 		sfx[n] = load("res://audio/%s.wav" % n)
 	for i in 6:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		players.append(p)
+	music = AudioStreamPlayer.new()
+	var m := load("res://audio/music.ogg") as AudioStreamOggVorbis
+	if m:
+		m.loop = true
+		music.stream = m
+	music.volume_db = -9.0
+	add_child(music)
 	_setup_fielders()
 	_load_best()
 	if OS.has_feature("web"):
@@ -178,6 +193,8 @@ func _on_tap() -> void:
 			if state == State.GAME_OVER and state_time < 1.0:
 				return
 			play("blip")
+			if music.stream and not music.playing:
+				music.play()
 			_new_game()
 		State.WINDUP, State.PITCH:
 			if not swung:
@@ -272,13 +289,13 @@ func _resolve_contact() -> void:
 		slowmo_left = 0.55
 		flash = 1.0
 		play("crack", 2.0)
-		_popup("PERFECT!", Color(1.0, 0.86, 0.2), 76)
+		_popup("PERFECT!", Color(1.0, 0.86, 0.2), 24)
 	elif q > 0.55:
 		play("crack", -2.0, randf_range(0.9, 1.0))
-		_popup("EARLY" if err < 0 else "LATE", Color(0.9, 0.95, 1.0), 40, Vector2(0, screen.y * 0.5))
+		_popup("EARLY" if err < 0 else "LATE", Color(0.9, 0.95, 1.0), 16, Vector2(0, screen.y * 0.5))
 	else:
 		play("thud", 0.0)
-		_popup("WAY EARLY" if err < 0 else "WAY LATE", Color(0.8, 0.85, 0.9), 40, Vector2(0, screen.y * 0.5))
+		_popup("WAY EARLY" if err < 0 else "WAY LATE", Color(0.8, 0.85, 0.9), 8, Vector2(0, screen.y * 0.5))
 	_burst(project(bpos), 14 + int(q * 26), Color(1, 0.95, 0.7))
 
 ## Turns swing timing error (seconds, < 0 early) into [speed, launch, spray, perfect, quality].
@@ -469,30 +486,31 @@ func _finish_play() -> void:
 				gained += 500
 				outs = max(outs - 1, 0)
 				title = "GOLDEN HOMER!"
-			_popup(title, Color(1.0, 0.85, 0.25), 84, Vector2(0, -140))
-			_popup("%d FT" % outcome_dist_ft + ("   x%d STREAK" % mult if mult > 1 else ""), Color(1, 1, 1), 44, Vector2(0, -60))
+			_popup(title, Color(1.0, 0.85, 0.25), 24 if not pitch_golden else 16, Vector2(0, -140))
+			_popup("%d FT" % outcome_dist_ft + ("  x%d STREAK" % mult if mult > 1 else ""), Color(1, 1, 1), 8, Vector2(0, -60))
 			if pitch_golden:
-				_popup("+1 OUT BACK", Color(1.0, 0.9, 0.4), 38, Vector2(0, 0))
-			play("cheer", 0.0)
+				_popup("+1 OUT BACK", Color(1.0, 0.9, 0.4), 8, Vector2(0, 0))
+			play("cheer", -3.0)
+			play("fanfare", -4.0)
 			_fireworks()
 		"1B", "2B", "3B":
 			streak = 0
 			gained = {"1B": 25, "2B": 60, "3B": 100}[outcome]
-			_popup({"1B": "SINGLE", "2B": "DOUBLE", "3B": "TRIPLE"}[outcome], Color(0.6, 0.95, 1.0), 64, Vector2(0, -120))
+			_popup({"1B": "SINGLE", "2B": "DOUBLE", "3B": "TRIPLE"}[outcome], Color(0.6, 0.95, 1.0), 24, Vector2(0, -120))
 			play("cheer", -14.0, 1.1)
 		"FOUL":
-			_popup("FOUL BALL", Color(0.85, 0.85, 0.9), 54, Vector2(0, -120))
+			_popup("FOUL BALL", Color(0.85, 0.85, 0.9), 16, Vector2(0, -120))
 		"OUT_FLY", "OUT_GROUND", "MISS", "STRIKE":
 			streak = 0
 			outs += 1
-			var label: String = {"OUT_FLY": "CAUGHT!", "OUT_GROUND": "GROUNDED OUT", "MISS": "SWING AND A MISS", "STRIKE": "CALLED STRIKE"}[outcome]
-			_popup(label, Color(1.0, 0.45, 0.4), 54, Vector2(0, -120))
+			var label: String = {"OUT_FLY": "CAUGHT!", "OUT_GROUND": "GROUNDED OUT", "MISS": "WHIFF!", "STRIKE": "CALLED STRIKE"}[outcome]
+			_popup(label, Color(1.0, 0.45, 0.4), 16, Vector2(0, -120))
 			play("out", -8.0)
 		"BALL":
-			_popup("BALL. GOOD EYE", Color(0.8, 0.9, 1.0), 44, Vector2(0, -120))
+			_popup("BALL", Color(0.8, 0.9, 1.0), 16, Vector2(0, -120))
 	if gained > 0:
 		score += gained
-		_popup("+%d" % gained, Color(1, 1, 1), 50, Vector2(0, 70))
+		_popup("+%d" % gained, Color(1, 1, 1), 16, Vector2(0, 70))
 
 func _end_game() -> void:
 	state = State.GAME_OVER
@@ -521,9 +539,10 @@ func _fireworks() -> void:
 
 # ---------------------------------------------------------------- update
 func _process(delta: float) -> void:
-	screen = get_viewport_rect().size
-	horizon_y = screen.y * 0.55
-	focal = screen.x * 1.22 * zoom
+	screen = get_viewport_rect().size * PX
+	scale = Vector2.ONE / PX
+	horizon_y = screen.y * 0.53
+	focal = screen.x * 1.42 * zoom
 	var real_delta := delta
 	if hitstop_left > 0.0:
 		hitstop_left -= real_delta
@@ -673,36 +692,129 @@ func _grad_rect(r: Rect2, top: Color, bottom: Color) -> void:
 	draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
 		PackedColorArray([top, top, bottom, bottom]))
 
+# ---- pixel helpers: the whole game renders at 1/3 resolution, so 3 units = 1 screen pixel
+const PX := 3.0
+const INK := Color(0.07, 0.05, 0.12)
+var outline_pass := false
+
+func _snap(v: Vector2) -> Vector2:
+	return (v / PX).floor() * PX
+
+func _L(a: Vector2, b: Vector2, col: Color, w: float) -> void:
+	if outline_pass:
+		draw_line(a, b, INK, w + PX * 2.0)
+		draw_circle(a, (w + PX * 2.0) * 0.5, INK)
+		draw_circle(b, (w + PX * 2.0) * 0.5, INK)
+	else:
+		draw_line(a, b, col, w)
+		draw_circle(a, w * 0.5, col)
+		draw_circle(b, w * 0.5, col)
+
+func _C(c: Vector2, r: float, col: Color) -> void:
+	if outline_pass:
+		draw_circle(c, r + PX, INK)
+	else:
+		draw_circle(c, r, col)
+
+func _R(r: Rect2, col: Color) -> void:
+	if outline_pass:
+		draw_rect(r.grow(PX), INK)
+	else:
+		draw_rect(r, col)
+
+const SKY_BANDS := [Color(0.09, 0.07, 0.24), Color(0.15, 0.09, 0.32), Color(0.25, 0.11, 0.38), Color(0.40, 0.14, 0.42),
+	Color(0.58, 0.18, 0.42), Color(0.78, 0.27, 0.38), Color(0.93, 0.42, 0.33), Color(0.99, 0.62, 0.35), Color(1.0, 0.8, 0.45)]
+
 func _draw_sky() -> void:
 	var fence_y := project(Vector3(0, 0, FENCE_CENTER)).y
-	_grad_rect(Rect2(-50, -50, screen.x + 100, fence_y + 60), Color(0.07, 0.11, 0.27), Color(0.98, 0.55, 0.36))
-	# a few stars
-	for i in 26:
-		var sx := fmod(i * 137.5, screen.x)
-		var sy := fmod(i * 53.3, fence_y * 0.5)
-		draw_circle(Vector2(sx, sy), 1.2 + (i % 3) * 0.5, Color(1, 1, 1, 0.35 + 0.2 * sin(Time.get_ticks_msec() / 600.0 + i)))
-	# distant city skyline silhouette with a tall clock tower
-	var base_y := fence_y - project(Vector3(0, FENCE_HEIGHT, FENCE_CENTER)).y + fence_y
-	var sky_col := Color(0.16, 0.13, 0.25)
-	var x := -20.0
+	var top := -60.0
+	var span := fence_y - top
+	# hard colour bands with a dithered seam, like a 16-bit sunset
+	var nb := SKY_BANDS.size()
+	for b in nb:
+		var y0 := top + span * pow(float(b) / nb, 0.8)
+		var y1 := top + span * pow(float(b + 1) / nb, 0.8)
+		draw_rect(Rect2(-60, y0, screen.x + 120, y1 - y0 + 1), SKY_BANDS[b])
+		if b + 1 < nb:
+			var yy := floorf(y1 / PX) * PX
+			var nxt: Color = SKY_BANDS[b + 1]
+			var x := -60.0 + fmod(b * PX, PX * 2.0)
+			while x < screen.x + 60:
+				draw_rect(Rect2(x, yy - PX * 2.0, PX, PX), nxt)
+				draw_rect(Rect2(x + PX, yy - PX * 4.0, PX, PX), nxt)
+				x += PX * 4.0
+	if fence_y < -100:
+		return
+	# twinkling stars
+	for i in 30:
+		var sx := floorf(fmod(i * 137.5 + cam_yaw * -200.0, screen.x + 60) / PX) * PX
+		var sy := floorf(fmod(i * 53.3, maxf(span * 0.45, 1.0)) / PX) * PX + top
+		var tw := sin(Time.get_ticks_msec() / 500.0 + i * 1.7)
+		if tw > -0.3:
+			draw_rect(Rect2(sx, sy, PX, PX), Color(1, 1, 0.9, 0.9 if tw > 0.6 else 0.5))
+	# city skyline with lit windows and a tall clock tower, panning a little with the camera
+	var pan := -cam_yaw * screen.x * 0.35
+	var sky_col := Color(0.13, 0.09, 0.22)
+	var win_col := Color(1.0, 0.85, 0.45)
+	var x := -120.0 + fmod(pan, 1.0)
 	var i := 0
-	while x < screen.x + 20:
-		var w := 24.0 + float((i * 37) % 40)
-		var h := 30.0 + float((i * 53) % 70)
-		draw_rect(Rect2(x, fence_y - 18 - h, w, h + 20), sky_col)
-		x += w + 4
+	while x < screen.x + 120:
+		var w := floorf((30.0 + float((i * 37) % 42)) / PX) * PX
+		var h := floorf((36.0 + float((i * 53) % 84)) / PX) * PX
+		var bx := floorf((x + pan) / PX) * PX
+		draw_rect(Rect2(bx, fence_y - 24 - h, w, h + 30), sky_col)
+		# windows
+		var wy := fence_y - 24 - h + PX * 3
+		while wy < fence_y - 30:
+			var wx := bx + PX * 2
+			while wx < bx + w - PX * 2:
+				if (int(wx / PX) * 7 + int(wy / PX) * 13 + i) % 5 == 0:
+					draw_rect(Rect2(wx, wy, PX, PX), win_col)
+				wx += PX * 3
+			wy += PX * 4
+		x += w + PX * 2
 		i += 1
-	var tx := screen.x * 0.62
-	draw_rect(Rect2(tx - 16, fence_y - 175, 32, 160), sky_col)
-	draw_colored_polygon(PackedVector2Array([Vector2(tx - 18, fence_y - 175), Vector2(tx + 18, fence_y - 175), Vector2(tx, fence_y - 225)]), sky_col)
-	draw_circle(Vector2(tx, fence_y - 150), 7, Color(1.0, 0.85, 0.55, 0.7))
+	var tx := floorf((screen.x * 0.62 + pan) / PX) * PX
+	draw_rect(Rect2(tx - 15, fence_y - 190, 30, 170), sky_col)
+	draw_rect(Rect2(tx - 21, fence_y - 196, 42, 9), sky_col)
+	draw_colored_polygon(PackedVector2Array([Vector2(tx - 18, fence_y - 196), Vector2(tx + 18, fence_y - 196), Vector2(tx, fence_y - 250)]), sky_col)
+	draw_rect(Rect2(tx - 6, fence_y - 172, 12, 12), win_col)
+	draw_rect(Rect2(tx - 3, fence_y - 169, 3, 6), sky_col)
 	# light towers
 	for side in [-1, 1]:
-		var lp := project(Vector3(side * 62, 22, 60))
-		var lb := project(Vector3(side * 62, 0, 60))
-		draw_line(lb, lp, Color(0.2, 0.2, 0.28), 4)
-		draw_rect(Rect2(lp - Vector2(22, 10), Vector2(44, 14)), Color(1, 0.97, 0.85))
-		draw_circle(lp, 40, Color(1, 0.95, 0.8, 0.08))
+		var lp := project(Vector3(side * 62, 24, 70))
+		var lb := project(Vector3(side * 62, 0, 70))
+		draw_line(lb, lp, Color(0.18, 0.16, 0.26), 6)
+		draw_rect(Rect2(_snap(lp - Vector2(24, 12)), Vector2(48, 15)), Color(1, 0.97, 0.8))
+		draw_rect(Rect2(_snap(lp - Vector2(24, 12)), Vector2(48, 3)), Color(0.18, 0.16, 0.26))
+		draw_circle(lp, 42, Color(1, 0.95, 0.7, 0.10))
+
+const CROWD := [Color(0.9, 0.2, 0.25), Color(0.95, 0.95, 0.95), Color(0.2, 0.45, 0.9), Color(1.0, 0.8, 0.2), Color(0.95, 0.6, 0.45), Color(0.4, 0.75, 0.4)]
+
+func _draw_stands() -> void:
+	# a low wedge of bleachers behind the outfield fence, packed with fans
+	var back := PackedVector2Array()
+	var front := PackedVector2Array()
+	for k in 31:
+		var a := lerpf(-45.0, 45.0, k / 30.0)
+		var r := _fence_at(a) + 4.0
+		var d := Vector3(sin(deg_to_rad(a)), 0, cos(deg_to_rad(a)))
+		front.append(project(d * r + Vector3(0, FENCE_HEIGHT, 0)))
+		back.append(project(d * (r + 14.0) + Vector3(0, 9.0, 0)))
+	var poly := PackedVector2Array(back)
+	for k in range(front.size() - 1, -1, -1):
+		poly.append(front[k])
+	draw_colored_polygon(poly, Color(0.2, 0.17, 0.3))
+	var bounce := int(Time.get_ticks_msec() / 180)
+	for k in 46:
+		var a := lerpf(-44.0, 44.0, k / 45.0)
+		for row in 4:
+			var r := _fence_at(a) + 6.0 + row * 3.2
+			var d := Vector3(sin(deg_to_rad(a)), 0, cos(deg_to_rad(a)))
+			var p := _snap(project(d * r + Vector3(0, FENCE_HEIGHT + 1.2 + row * 1.6, 0)))
+			var hsh := (k * 31 + row * 17) % CROWD.size()
+			var hop := PX if (state == State.RESULT and outcome == "HR" and (k + row + bounce) % 2 == 0) else 0.0
+			draw_rect(Rect2(p.x, p.y - hop, PX, PX * 2), CROWD[hsh])
 
 func _draw_field() -> void:
 	# ground: everything below the fence line is grass
@@ -738,13 +850,14 @@ func _draw_field() -> void:
 	# foul lines
 	for side in [-1, 1]:
 		var far := Vector3(side * FENCE_LINES * 0.707, 0, FENCE_LINES * 0.707)
-		draw_line(project(Vector3(0, 0, 0)), project(far), Color(1, 1, 1, 0.9), 2.0)
-		draw_line(project(far), project(far + Vector3(0, 7, 0)), Color(1, 0.9, 0.2), 3.0)
+		draw_line(project(Vector3(0, 0, 0)), project(far), Color(1, 1, 1, 0.9), 3.0)
+		draw_line(project(far), project(far + Vector3(0, 7, 0)), Color(1, 0.9, 0.2), 4.0)
 	# bases
 	for b in [Vector3(bp, 0, bp), Vector3(0, 0, 2 * bp), Vector3(-bp, 0, bp)]:
 		_draw_ground_square(b, 0.4, Color(1, 1, 1))
 	# pitcher's rubber area
 	_draw_ground_square(Vector3(0, 0, 14.0), 1.2, Color(0.76, 0.55, 0.36))
+	_draw_stands()
 	# outfield fence
 	var top := PackedVector2Array()
 	var bot := PackedVector2Array()
@@ -758,16 +871,26 @@ func _draw_field() -> void:
 	for k in range(bot.size() - 1, -1, -1):
 		wall.append(bot[k])
 	draw_colored_polygon(wall, Color(0.1, 0.26, 0.45))
-	draw_polyline(top, Color(1.0, 0.8, 0.2), 2.0)
+	draw_polyline(top, Color(1.0, 0.8, 0.2), 3.0)
 	# distance marker in centre
 	var mk := project(Vector3(0, FENCE_HEIGHT * 0.5, FENCE_CENTER))
-	draw_string(font, mk + Vector2(-20, 6), "300", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, 0.8))
 	# home plate area and mat
 	var dirt_home := PackedVector2Array()
 	for j in 24:
 		var a := TAU * j / 24.0
 		dirt_home.append(project(Vector3(cos(a) * 3.6, 0, sin(a) * 3.6 - 0.4)))
 	draw_colored_polygon(dirt_home, Color(0.72, 0.5, 0.32))
+	# pebbly dirt speckle in the foreground, like a tiled 16-bit floor
+	var sy0 := floorf(project(Vector3(0, 0, 1.5)).y / PX) * PX
+	var yy := sy0
+	var row := 0
+	while yy < screen.y + PX:
+		var xx := fmod(row * 7.0 * PX, PX * 11.0)
+		while xx < screen.x:
+			draw_rect(Rect2(xx, yy, PX, PX), Color(0.6, 0.4, 0.26) if (row + int(xx)) % 3 else Color(0.8, 0.6, 0.4))
+			xx += PX * 11.0
+		yy += PX * 3.0
+		row += 1
 	# strike mat behind the plate (slowpitch)
 	var mat := PackedVector2Array([project(Vector3(-0.3, 0, 0.0)), project(Vector3(0.3, 0, 0.0)),
 		project(Vector3(0.3, 0, -0.65)), project(Vector3(-0.3, 0, -0.65))])
@@ -779,56 +902,59 @@ func _draw_field() -> void:
 	for side in [-1, 1]:
 		var bx := PackedVector2Array([project(Vector3(side * 0.4, 0, 0.9)), project(Vector3(side * 1.3, 0, 0.9)),
 			project(Vector3(side * 1.3, 0, -0.9)), project(Vector3(side * 0.4, 0, -0.9)), project(Vector3(side * 0.4, 0, 0.9))])
-		draw_polyline(bx, Color(1, 1, 1, 0.75), 2.0)
+		draw_polyline(bx, Color(1, 1, 1, 0.8), 3.0)
 
 func _draw_ground_square(c: Vector3, s: float, col: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([project(c + Vector3(-s, 0, 0)), project(c + Vector3(0, 0, s)),
 		project(c + Vector3(s, 0, 0)), project(c + Vector3(0, 0, -s))]), col)
 
-func _draw_person(feet: Vector3, jersey: Color, height := 1.8, glove := false) -> void:
+func _draw_person(feet: Vector3, jersey: Color, height := 1.8, glove := false, arms_up := false) -> void:
 	var sc := scale_at(feet)
 	var f := project(feet)
 	var h := height * sc
-	var w := 0.45 * sc
-	draw_circle(f, w * 0.7, Color(0, 0, 0, 0.25))  # shadow
-	draw_rect(Rect2(f.x - w * 0.35, f.y - h * 0.48, w * 0.7, h * 0.48), Color(0.9, 0.9, 0.92))   # pants
-	draw_rect(Rect2(f.x - w * 0.5, f.y - h * 0.82, w, h * 0.38), jersey)                          # shirt
-	draw_circle(Vector2(f.x, f.y - h * 0.9), w * 0.32, Color(0.92, 0.74, 0.6))                      # head
-	draw_rect(Rect2(f.x - w * 0.36, f.y - h * 1.0, w * 0.72, h * 0.07), jersey.darkened(0.3))       # cap
+	var w := maxf(0.45 * sc, PX * 2)
+	if not outline_pass:
+		draw_rect(Rect2(_snap(f - Vector2(w * 0.7, PX)), Vector2(w * 1.4, PX * 2)), Color(0, 0, 0, 0.3))
+	_R(Rect2(_snap(Vector2(f.x - w * 0.35, f.y - h * 0.48)), Vector2(w * 0.7, h * 0.48)), Color(0.93, 0.93, 0.96))  # pants
+	_R(Rect2(_snap(Vector2(f.x - w * 0.5, f.y - h * 0.82)), Vector2(w, h * 0.38)), jersey)                       # shirt
+	_C(Vector2(f.x, f.y - h * 0.9), maxf(w * 0.32, PX), Color(0.96, 0.75, 0.58))                                # head
+	_R(Rect2(_snap(Vector2(f.x - w * 0.36, f.y - h * 1.0)), Vector2(w * 0.72, maxf(h * 0.07, PX))), jersey.darkened(0.35))  # cap
 	if glove:
-		draw_circle(Vector2(f.x + w * 0.6, f.y - h * 0.6), w * 0.25, Color(0.55, 0.33, 0.15))
+		var gp := Vector2(f.x + w * 0.65, f.y - h * (1.05 if arms_up else 0.6))
+		_C(gp, maxf(w * 0.25, PX), Color(0.6, 0.35, 0.15))
 
 func _draw_fielders() -> void:
 	var order := range(fielders.size())
 	order.sort_custom(func(a, b): return (fielders[a] as Vector3).z > (fielders[b] as Vector3).z)
-	for i in order:
-		var f := fielders[i] as Vector3
-		var arms_up: bool = state == State.FLIGHT and i == catch_fielder and flight_t > catch_time - 0.5
-		_draw_person(f, Color(0.78, 0.15, 0.2), 1.8, true)
-		if arms_up:
-			var p := project(f + Vector3(0, 2.1, 0))
-			draw_circle(p, maxf(scale_at(f) * 0.15, 2.0), Color(0.55, 0.33, 0.15))
+	for pass_i in 2:
+		outline_pass = pass_i == 0
+		for i in order:
+			var f := fielders[i] as Vector3
+			var up: bool = state == State.FLIGHT and i == catch_fielder and flight_t > catch_time - 0.6
+			_draw_person(f, Color(0.82, 0.13, 0.18), 1.8, true, up)
+	outline_pass = false
 
 func _draw_ball() -> void:
 	if not ball_visible:
 		return
-	var r := maxf(0.06 * scale_at(ball), 3.5)
+	var r := maxf(0.06 * scale_at(ball), PX * 1.2)
 	# shadow on the ground
-	var sh := project(Vector3(ball.x, 0, ball.z))
-	draw_set_transform(sh, 0, Vector2(1, 0.35))
-	draw_circle(Vector2.ZERO, r * 1.1, Color(0, 0, 0, 0.3))
-	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
-	# trail
+	var sh := _snap(project(Vector3(ball.x, 0, ball.z)))
+	draw_rect(Rect2(sh - Vector2(r, PX * 0.5), Vector2(r * 2, PX)), Color(0, 0, 0, 0.35))
+	# chunky pixel trail
 	for k in trail.size():
-		var tp := project(trail[k])
-		var alpha := float(k) / trail.size() * 0.4
-		draw_circle(tp, r * (0.4 + 0.6 * float(k) / trail.size()), Color(1, 1, 0.85, alpha))
-	var p := project(ball)
-	var col := Color(1.0, 0.95, 0.25) if not pitch_golden else Color(1.0, 0.75, 0.1)
+		var tp := _snap(project(trail[k]))
+		var sz := maxf(PX, floorf(r * float(k) / trail.size() / PX) * PX)
+		draw_rect(Rect2(tp - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), Color(1, 1, 0.85, float(k) / trail.size() * 0.5))
+	var p := _snap(project(ball))
+	var col := Color(1.0, 0.95, 0.3) if not pitch_golden else Color(1.0, 0.72, 0.1)
 	if pitch_golden:
-		draw_circle(p, r * 2.4, Color(1, 0.8, 0.2, 0.25 + 0.15 * sin(Time.get_ticks_msec() / 80.0)))
+		draw_circle(p, r * 2.6, Color(1, 0.8, 0.2, 0.25 + 0.15 * sin(Time.get_ticks_msec() / 80.0)))
+	draw_circle(p, r + PX, INK)
 	draw_circle(p, r, col)
-	draw_arc(p, r * 0.65, 0.4, 2.6, 8, Color(0.85, 0.2, 0.2), maxf(r * 0.12, 1.0))
+	if r > PX * 2:
+		draw_rect(Rect2(p - Vector2(r * 0.4, r * 0.5), Vector2(PX, PX)), Color(1, 1, 1))
+		draw_rect(Rect2(p + Vector2(r * 0.2, -r * 0.1), Vector2(PX, r * 0.8)), Color(0.85, 0.15, 0.15))
 
 func _bat_angle() -> float:
 	# yaw of the bat in the horizontal plane, degrees. 0 = pointing across the plate (+x)
@@ -842,121 +968,148 @@ func _bat_angle() -> float:
 	return lerpf(0.0, 175.0, 1.0 - pow(1.0 - k2, 2.0))
 
 func _draw_batter() -> void:
+	for pass_i in 2:
+		outline_pass = pass_i == 0
+		_draw_batter_body()
+	outline_pass = false
+
+func _draw_batter_body() -> void:
 	var bx := -0.95
+	var k := clampf(swing_t / SWING_TIME, 0.0, 1.0) if swing_t >= 0.0 else 0.0
+	var twist := sin(k * PI) * 0.12           # hips and shoulders turn through the swing
 	var feet_a := Vector3(bx, 0, -0.35)
-	var feet_b := Vector3(bx, 0, 0.4)
-	var hip := Vector3(bx, 0.95, 0.0)
-	var chest := Vector3(bx, 1.4, 0.0)
-	var head := Vector3(bx, 1.68, -0.02)
+	var feet_b := Vector3(bx + 0.05 * k, 0, 0.42)
+	var hip := Vector3(bx + twist * 0.5, 0.95, 0.0)
+	var chest := Vector3(bx + twist, 1.4, 0.0)
+	var head := Vector3(bx + twist, 1.68, -0.02)
 	var sc := scale_at(hip)
-	var jersey := Color(0.1, 0.33, 0.7)
-	draw_circle(project(Vector3(bx, 0, 0)), sc * 0.35, Color(0, 0, 0, 0.25))
-	draw_line(project(feet_a), project(hip), Color(0.92, 0.92, 0.95), sc * 0.16)
-	draw_line(project(feet_b), project(hip), Color(0.92, 0.92, 0.95), sc * 0.16)
-	draw_circle(project(feet_a), sc * 0.08, Color(0.1, 0.1, 0.1))
-	draw_circle(project(feet_b), sc * 0.08, Color(0.1, 0.1, 0.1))
-	draw_line(project(hip), project(chest), jersey, sc * 0.36)
-	draw_circle(project(chest), sc * 0.2, jersey)
-	draw_circle(project(head), sc * 0.13, Color(0.92, 0.74, 0.6))
-	draw_circle(project(head + Vector3(0, 0.04, 0)), sc * 0.14, jersey.darkened(0.35))  # helmet
+	var jersey := Color(0.12, 0.32, 0.78)
+	var skin := Color(0.96, 0.75, 0.58)
+	if not outline_pass:
+		var sp := project(Vector3(bx, 0, 0))
+		draw_rect(Rect2(_snap(sp - Vector2(sc * 0.4, PX)), Vector2(sc * 0.8, PX * 3)), Color(0, 0, 0, 0.3))
+	_L(project(feet_a), project(hip), Color(0.95, 0.95, 0.98), sc * 0.16)
+	_L(project(feet_b), project(hip), Color(0.95, 0.95, 0.98), sc * 0.16)
+	_R(Rect2(_snap(project(feet_a) - Vector2(sc * 0.09, sc * 0.05)), Vector2(sc * 0.2, sc * 0.08)), Color(0.12, 0.1, 0.12))
+	_R(Rect2(_snap(project(feet_b) - Vector2(sc * 0.09, sc * 0.05)), Vector2(sc * 0.2, sc * 0.08)), Color(0.12, 0.1, 0.12))
+	_L(project(hip), project(chest), jersey, sc * 0.38)
+	_C(project(chest), sc * 0.21, jersey)
+	if not outline_pass:
+		# jersey number on the back
+		var cp := _snap(project(chest + Vector3(0, -0.12, 0)))
+		draw_rect(Rect2(cp + Vector2(-PX, -PX * 3), Vector2(PX * 3, PX)), Color(1, 1, 1))
+		draw_rect(Rect2(cp + Vector2(PX, -PX * 2), Vector2(PX, PX * 4)), Color(1, 1, 1))
+		draw_rect(Rect2(_snap(project(hip + Vector3(0, 0.05, 0))) - Vector2(sc * 0.18, 0), Vector2(sc * 0.36, PX * 2)), Color(0.1, 0.1, 0.15))  # belt
+	_C(project(head), sc * 0.13, skin)
+	_C(project(head + Vector3(0, 0.05, 0)), sc * 0.145, jersey.darkened(0.35))  # helmet
+	if not outline_pass:
+		var hp := project(head + Vector3(0, 0.08, 0))
+		draw_rect(Rect2(_snap(hp - Vector2(sc * 0.06, sc * 0.05)), Vector2(PX * 2, PX)), Color(1, 1, 1, 0.7))  # helmet shine
 	# hands and bat
 	var ang := deg_to_rad(_bat_angle())
-	var swinging := swing_t >= 0.0
 	var hands: Vector3
 	var dir: Vector3
-	if not swinging:
+	if swing_t < 0.0:
 		hands = Vector3(bx + 0.25, 1.25, -0.15)
 		dir = Vector3(-0.15, 0.95, -0.28).normalized()
 	else:
-		var k := clampf(swing_t / SWING_TIME, 0.0, 1.0)
 		hands = Vector3(bx + 0.3 + 0.15 * sin(k * PI), 1.05 + 0.1 * cos(k * PI), lerpf(-0.15, 0.2, k))
 		dir = Vector3(cos(ang), -0.12, sin(ang)).normalized()
-	draw_line(project(chest + Vector3(0, 0.05, 0)), project(hands), Color(0.92, 0.74, 0.6), sc * 0.09)
+	_L(project(chest + Vector3(0, 0.05, 0)), project(hands), skin, sc * 0.1)
 	var tip := hands + dir * 0.86
 	var knob := project(hands)
 	var tp := project(tip)
-	draw_line(knob, tp, Color(0.85, 0.85, 0.9), maxf(scale_at(tip) * 0.07, 4.0))
-	draw_line(knob.lerp(tp, 0.5), tp, Color(0.95, 0.4, 0.15), maxf(scale_at(tip) * 0.08, 5.0))
-	draw_circle(knob, sc * 0.06, Color(0.15, 0.15, 0.15))
+	_L(knob, knob.lerp(tp, 0.45), Color(0.75, 0.75, 0.82), maxf(scale_at(tip) * 0.06, PX * 1.5))
+	_L(knob.lerp(tp, 0.45), tp, Color(0.95, 0.45, 0.12), maxf(scale_at(tip) * 0.085, PX * 2))
+	_C(knob, sc * 0.06, Color(0.15, 0.12, 0.15))
 
 func _draw_effects() -> void:
 	for p in particles:
 		if p.t < 0.0:
 			continue
-		var a: float = 1.0 - p.t / p.life
 		var c: Color = p.color
-		c.a = a
-		draw_circle(p.p, p.size, c)
+		c.a = 1.0 - p.t / p.life
+		var sz := PX * (2.0 if p.size > 3.0 else 1.0)
+		draw_rect(Rect2(_snap(p.p), Vector2(sz, sz)), c)
 	if flash > 0.0:
-		draw_rect(Rect2(Vector2.ZERO, screen), Color(1, 1, 0.9, flash * 0.35))
+		draw_rect(Rect2(Vector2(-10, -10), screen + Vector2(20, 20)), Color(1, 1, 0.9, flash * 0.35))
 
+## Draws pixel text. size is in real screen pixels: 8, 16, 24 or 32.
 func _text(pos: Vector2, s: String, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_CENTER, width := -1.0) -> void:
 	var w := width if width > 0 else screen.x
 	var x := pos.x - (w * 0.5 if align == HORIZONTAL_ALIGNMENT_CENTER else 0.0)
-	draw_string_outline(font, Vector2(x, pos.y), s, align, w, size, maxi(size / 7, 3), Color(0.03, 0.05, 0.12, col.a))
-	draw_string(font, Vector2(x, pos.y), s, align, w, size, col)
+	var fs := int(size * PX)
+	var shadow := Color(INK.r, INK.g, INK.b, col.a)
+	draw_string(font, _snap(Vector2(x, pos.y) + Vector2(PX, PX)), s, align, w, fs, shadow)
+	draw_string_outline(font, _snap(Vector2(x, pos.y)), s, align, w, fs, int(PX * 2), shadow)
+	draw_string(font, _snap(Vector2(x, pos.y)), s, align, w, fs, col)
 
 func _draw_hud() -> void:
-	var top := 70.0
+	var top := 66.0
+	var cx := screen.x * 0.5
 	if state != State.TITLE:
-		_text(Vector2(28, top), "SCORE", 22, Color(0.8, 0.86, 1.0), HORIZONTAL_ALIGNMENT_LEFT, 300)
-		_text(Vector2(28, top + 44), str(score), 44, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_LEFT, 300)
-		_text(Vector2(screen.x - 328, top), "BEST %d" % best, 22, Color(0.8, 0.86, 1.0), HORIZONTAL_ALIGNMENT_RIGHT, 300)
-		# outs left as balls
+		_text(Vector2(24, top), "SCORE", 8, Color(0.75, 0.82, 1.0), HORIZONTAL_ALIGNMENT_LEFT, 400)
+		_text(Vector2(24, top + 60), str(score), 16, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_LEFT, 400)
+		_text(Vector2(screen.x - 424, top), "BEST %d" % best, 8, Color(0.75, 0.82, 1.0), HORIZONTAL_ALIGNMENT_RIGHT, 400)
 		var left := OUTS_PER_GAME - outs
 		for k in OUTS_PER_GAME:
-			var c := Vector2(screen.x - 40 - k * 26, top + 32)
-			draw_circle(c, 9, Color(1, 0.95, 0.3) if k < left else Color(1, 1, 1, 0.18))
-		_text(Vector2(screen.x - 328, top + 68), "OUTS LEFT", 18, Color(0.8, 0.86, 1.0, 0.8), HORIZONTAL_ALIGNMENT_RIGHT, 300)
+			var c := Vector2(screen.x - 36 - k * 27, top + 30)
+			draw_rect(Rect2(c - Vector2(9, 9), Vector2(18, 18)), INK)
+			draw_rect(Rect2(c - Vector2(6, 6), Vector2(12, 12)), Color(1, 0.92, 0.3) if k < left else Color(0.3, 0.3, 0.4))
+		_text(Vector2(screen.x - 424, top + 72), "OUTS LEFT", 8, Color(0.75, 0.82, 1.0, 0.85), HORIZONTAL_ALIGNMENT_RIGHT, 400)
 		if streak > 0:
-			_text(Vector2(screen.x * 0.5, top + 130), "HR STREAK x%d" % min(streak + 1, 5) + " NEXT", 26, Color(1.0, 0.78, 0.2))
+			_text(Vector2(cx, top + 132), "HR STREAK x%d NEXT" % min(streak + 1, 5), 8, Color(1.0, 0.78, 0.2))
 		if pitch_golden and state in [State.WINDUP, State.PITCH]:
-			_text(Vector2(screen.x * 0.5, top + 170), "GOLDEN BALL: HOMER FOR +500 AND AN OUT BACK", 22, Color(1.0, 0.85, 0.3))
+			_text(Vector2(cx, top + 168), "GOLDEN BALL! +500", 8, Color(1.0, 0.85, 0.3))
 	# timing meter
 	if last_timing_show > 0.0 and state != State.TITLE:
 		var a := minf(last_timing_show, 1.0)
-		var cy := screen.y - 120
-		var w := screen.x * 0.6
-		var x0 := screen.x * 0.5 - w * 0.5
-		draw_rect(Rect2(x0, cy - 8, w, 16), Color(1, 1, 1, 0.18 * a))
-		draw_rect(Rect2(screen.x * 0.5 - w * PERFECT_WINDOW / HIT_WINDOW * 0.5, cy - 8, w * PERFECT_WINDOW / HIT_WINDOW, 16), Color(1, 0.85, 0.2, 0.7 * a))
-		var mx := screen.x * 0.5 + last_timing * w * 0.5
-		draw_rect(Rect2(mx - 3, cy - 16, 6, 32), Color(1, 1, 1, a))
-		_text(Vector2(x0, cy + 40), "EARLY", 18, Color(1, 1, 1, 0.7 * a), HORIZONTAL_ALIGNMENT_LEFT, 200)
-		_text(Vector2(x0 + w - 200, cy + 40), "LATE", 18, Color(1, 1, 1, 0.7 * a), HORIZONTAL_ALIGNMENT_RIGHT, 200)
+		var cy := floorf((screen.y - 126) / PX) * PX
+		var w := floorf(screen.x * 0.6 / PX) * PX
+		var x0 := floorf((cx - w * 0.5) / PX) * PX
+		draw_rect(Rect2(x0 - PX, cy - 12, w + PX * 2, 24), Color(INK.r, INK.g, INK.b, a))
+		draw_rect(Rect2(x0, cy - 9, w, 18), Color(0.35, 0.35, 0.5, a))
+		var pw := floorf(w * PERFECT_WINDOW / HIT_WINDOW / PX) * PX
+		draw_rect(Rect2(floorf((cx - pw * 0.5) / PX) * PX, cy - 9, pw, 18), Color(1, 0.85, 0.2, a))
+		var mx := floorf((cx + last_timing * w * 0.5) / PX) * PX
+		draw_rect(Rect2(mx - PX, cy - 18, PX * 2, 36), Color(1, 1, 1, a))
+		_text(Vector2(x0, cy + 54), "EARLY", 8, Color(1, 1, 1, 0.8 * a), HORIZONTAL_ALIGNMENT_LEFT, 300)
+		_text(Vector2(x0 + w - 300, cy + 54), "LATE", 8, Color(1, 1, 1, 0.8 * a), HORIZONTAL_ALIGNMENT_RIGHT, 300)
 	# popups
 	for p in popups:
 		var k: float = p.t / p.life
-		var pop := 1.0 + 0.35 * maxf(0.0, 1.0 - p.t * 8.0)
 		var c: Color = p.color
 		c.a = 1.0 - maxf(0.0, (k - 0.7) / 0.3)
-		var pos: Vector2 = Vector2(screen.x * 0.5, screen.y * 0.36) + p.offset + Vector2(0, -40.0 * k)
-		_text(pos, p.text, int(p.size * pop), c)
+		var pos: Vector2 = Vector2(cx, screen.y * 0.36) + p.offset + Vector2(0, -36.0 * k)
+		var sz: int = p.size
+		if p.t < 0.08:
+			sz += 8
+		_text(pos, p.text, sz, c)
 	match state:
 		State.TITLE:
-			draw_rect(Rect2(Vector2.ZERO, screen), Color(0.02, 0.04, 0.1, 0.55))
-			_text(Vector2(screen.x * 0.5, screen.y * 0.27), "SLOWPITCH", 92, Color(1.0, 0.85, 0.25))
-			_text(Vector2(screen.x * 0.5, screen.y * 0.27 + 96), "DERBY", 110, Color(1, 1, 1))
-			_text(Vector2(screen.x * 0.5, screen.y * 0.27 + 150), "KHABANA GAMES", 24, Color(0.75, 0.82, 1.0))
-			var rules := ["Tap anywhere to swing.", "Time it as the ball drops into the zone.", "Home runs score their distance in feet.", "Homer in a row to multiply your score.", "You get %d outs. Make them count." % OUTS_PER_GAME]
+			draw_rect(Rect2(Vector2(-10, -10), screen + Vector2(20, 20)), Color(0.03, 0.03, 0.1, 0.6))
+			var ty := screen.y * 0.24
+			_text(Vector2(cx, ty), "SLOWPITCH", 24, Color(1.0, 0.82, 0.22))
+			_text(Vector2(cx, ty + 117), "DERBY", 32, Color(1, 1, 1))
+			_text(Vector2(cx, ty + 175), "KHABANA GAMES", 8, Color(0.7, 0.78, 1.0))
+			var rules := ["TAP TO SWING.", "HIT IT AS THE BALL DROPS.", "HOMERS SCORE THEIR FEET.", "HOMER IN A ROW = MULTIPLIER", "10 OUTS. MAKE THEM COUNT."]
 			for k in rules.size():
-				_text(Vector2(screen.x * 0.5, screen.y * 0.52 + k * 44), rules[k], 28, Color(1, 1, 1, 0.92))
-			var blink := 0.6 + 0.4 * sin(Time.get_ticks_msec() / 250.0)
-			_text(Vector2(screen.x * 0.5, screen.y * 0.82), "TAP TO PLAY", 52, Color(1, 0.85, 0.25, blink))
+				_text(Vector2(cx, screen.y * 0.5 + k * 48), rules[k], 8, Color(1, 1, 1, 0.92))
+			if int(Time.get_ticks_msec() / 400) % 2 == 0:
+				_text(Vector2(cx, screen.y * 0.8), "TAP TO PLAY", 16, Color(1, 0.85, 0.25))
 			if best > 0:
-				_text(Vector2(screen.x * 0.5, screen.y * 0.82 + 56), "BEST %d" % best, 28, Color(1, 1, 1, 0.8))
+				_text(Vector2(cx, screen.y * 0.8 + 66), "BEST %d" % best, 8, Color(1, 1, 1, 0.85))
 		State.GAME_OVER:
-			draw_rect(Rect2(Vector2.ZERO, screen), Color(0.02, 0.04, 0.1, 0.65))
-			_text(Vector2(screen.x * 0.5, screen.y * 0.28), "GAME OVER", 84, Color(1, 1, 1))
-			_text(Vector2(screen.x * 0.5, screen.y * 0.4), str(score), 120, Color(1.0, 0.85, 0.25))
-			var lines := ["Home runs: %d" % homers, "Longest: %d ft" % longest_ft]
+			draw_rect(Rect2(Vector2(-10, -10), screen + Vector2(20, 20)), Color(0.03, 0.03, 0.1, 0.7))
+			_text(Vector2(cx, screen.y * 0.28), "GAME OVER", 24, Color(1, 1, 1))
+			_text(Vector2(cx, screen.y * 0.4), str(score), 32, Color(1.0, 0.85, 0.25))
+			var lines := ["HOME RUNS: %d" % homers, "LONGEST: %d FT" % longest_ft]
 			if score >= best and score > 0:
 				lines.push_front("NEW BEST!")
 			for k in lines.size():
-				_text(Vector2(screen.x * 0.5, screen.y * 0.5 + k * 50), lines[k], 34, Color(1, 1, 1, 0.92))
-			if state_time > 1.0:
-				var blink2 := 0.6 + 0.4 * sin(Time.get_ticks_msec() / 250.0)
-				_text(Vector2(screen.x * 0.5, screen.y * 0.78), "TAP TO PLAY AGAIN", 46, Color(1, 0.85, 0.25, blink2))
+				_text(Vector2(cx, screen.y * 0.5 + k * 54), lines[k], 8, Color(1, 1, 1, 0.92))
+			if state_time > 1.0 and int(Time.get_ticks_msec() / 400) % 2 == 0:
+				_text(Vector2(cx, screen.y * 0.78), "PLAY AGAIN", 16, Color(1, 0.85, 0.25))
 		State.WINDUP, State.PITCH:
 			if pitch_count <= 2 and not swung:
-				_text(Vector2(screen.x * 0.5, screen.y - 60), "TAP TO SWING", 34, Color(1, 1, 1, 0.75))
+				_text(Vector2(cx, screen.y - 54), "TAP TO SWING", 16, Color(1, 1, 1, 0.8))

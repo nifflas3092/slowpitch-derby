@@ -12,9 +12,11 @@ boot_splash/show_image=false
 
 [display]
 
-window/size/viewport_width=720
-window/size/viewport_height=1280
-window/stretch/mode="canvas_items"
+window/size/viewport_width=240
+window/size/viewport_height=427
+window/size/window_width_override=480
+window/size/window_height_override=854
+window/stretch/mode="viewport"
 window/stretch/aspect="expand"
 window/handheld/orientation=1
 
@@ -23,6 +25,8 @@ window/handheld/orientation=1
 pointing/emulate_touch_from_mouse=true
 
 [rendering]
+
+textures/canvas_textures/default_texture_filter=0
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
